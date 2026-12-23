@@ -115,9 +115,14 @@ async def upload_file(
         logger.error(
             f'❌ HTTP error occurred: {e.response.status_code} - {e.response.text}: {traceback.format_exc()}'
         )
+        try:
+            message = e.response.json().get('message', str(e))
+        except ValueError:
+            # e.g. HTML error pages from Zenodo's firewall or proxy
+            message = f'Zenodo returned a non-JSON {e.response.status_code} response'
         raise HTTPException(
-            status_code=e.response.status_code,
-            detail=f'🔥 Zenodo API error: {e.response.json().get("message", str(e))}',
+            status_code=502,
+            detail=f'🔥 Zenodo API error: {message}',
         )
 
     except (httpx.RemoteProtocolError, httpx.ReadTimeout, httpx.ConnectTimeout):

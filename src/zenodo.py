@@ -21,6 +21,9 @@ router = APIRouter()
 
 executor = ThreadPoolExecutor(max_workers=2)
 
+# Zenodo's firewall returns an HTML 403 for the default python-httpx User-Agent
+USER_AGENT = 'cdrxiv-file-uploader/1.0 (+https://cdrxiv.org)'
+
 
 @retry(
     stop=stop_after_attempt(3),
@@ -55,7 +58,9 @@ async def upload_file(
         )
 
     try:
-        with httpx.Client(timeout=None) as client:
+        with httpx.Client(
+            timeout=None, headers={'User-Agent': USER_AGENT}
+        ) as client:
             # Fetch deposition
             response = client.get(
                 f'{settings.ZENODO_URL}/api/deposit/depositions/{deposition_id}',
@@ -110,9 +115,14 @@ async def upload_file(
         logger.error(
             f'❌ HTTP error occurred: {e.response.status_code} - {e.response.text}: {traceback.format_exc()}'
         )
+        try:
+            message = e.response.json().get('message', str(e))
+        except ValueError:
+            # e.g. HTML error pages from Zenodo's firewall or proxy
+            message = f'Zenodo returned a non-JSON {e.response.status_code} response'
         raise HTTPException(
-            status_code=e.response.status_code,
-            detail=f'🔥 Zenodo API error: {e.response.json().get("message", str(e))}',
+            status_code=502,
+            detail=f'🔥 Zenodo API error: {message}',
         )
 
     except (httpx.RemoteProtocolError, httpx.ReadTimeout, httpx.ConnectTimeout):

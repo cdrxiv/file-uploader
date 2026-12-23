@@ -21,6 +21,9 @@ router = APIRouter()
 
 executor = ThreadPoolExecutor(max_workers=2)
 
+# Zenodo's firewall returns an HTML 403 for the default python-httpx User-Agent
+USER_AGENT = 'cdrxiv-file-uploader/1.0 (+https://cdrxiv.org)'
+
 
 @retry(
     stop=stop_after_attempt(3),
@@ -55,7 +58,9 @@ async def upload_file(
         )
 
     try:
-        with httpx.Client(timeout=None) as client:
+        with httpx.Client(
+            timeout=None, headers={'User-Agent': USER_AGENT}
+        ) as client:
             # Fetch deposition
             response = client.get(
                 f'{settings.ZENODO_URL}/api/deposit/depositions/{deposition_id}',
